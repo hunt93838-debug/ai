@@ -1,330 +1,184 @@
 import os
-from flask import Flask, request, jsonify, render_template_string
+from flask import Flask, Response, request, jsonify
 from groq import Groq
 
-# Khởi tạo Flask App
 app = Flask(__name__)
 
-# Cấu hình Groq
 groq_api_key = os.environ.get("GROQ_API_KEY")
 if not groq_api_key:
     raise EnvironmentError("Biến môi trường 'GROQ_API_KEY' chưa được thiết lập.")
 
 client = Groq(api_key=groq_api_key)
+MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+MAX_HISTORY = 20
 
-# Giao diện HTML chuyên nghiệp (Nhúng trực tiếp vào Python để dễ deploy)
-HTML_TEMPLATE = """
-<!DOCTYPE html>
+# Chuỗi r""" (raw) để Python KHÔNG đổi \n trong JavaScript thành xuống dòng thật
+HTML_PAGE = r"""<!DOCTYPE html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pro AI Assistant</title>
-    <style>
-        :root {
-            --bg-color: #212121;
-            --sidebar-bg: #171717;
-            --input-bg: #2f2f2f;
-            --text-primary: #ececec;
-            --text-secondary: #b4b4b4;
-            --accent-color: #d9d9e3;
-            --border-color: #383838;
-            --user-msg-bg: #343541;
-            --bot-msg-bg: transparent;
-        }
-
-        body {
-            margin: 0;
-            padding: 0;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: var(--bg-color);
-            color: var(--text-primary);
-            display: flex;
-            height: 100vh;
-            overflow: hidden;
-        }
-
-        .sidebar {
-            width: 260px;
-            background-color: var(--sidebar-bg);
-            border-right: 1px solid var(--border-color);
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 15px;
-        }
-
-        .new-chat-btn {
-            background-color: transparent;
-            border: 1px solid var(--border-color);
-            color: var(--text-primary);
-            padding: 12px;
-            border-radius: 5px;
-            cursor: pointer;
-            text-align: left;
-            transition: background 0.2s;
-        }
-        .new-chat-btn:hover { background-color: #333; }
-
-        .history-item {
-            padding: 10px;
-            border-radius: 5px;
-            color: var(--text-secondary);
-            font-size: 0.9em;
-            cursor: pointer;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .history-item:hover { background-color: #333; color: var(--text-primary); }
-
-        .main-content {
-            flex-grow: 1;
-            display: flex;
-            flex-direction: column;
-            position: relative;
-        }
-
-        header {
-            padding: 16px 20px;
-            border-bottom: 1px solid var(--border-color);
-            display: flex;
-            justify-content: center;
-            font-weight: 600;
-            font-size: 1.1rem;
-        }
-
-        #chat-container {
-            flex-grow: 1;
-            overflow-y: auto;
-            padding: 20px 0;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-
-        .message-wrapper {
-            width: 100%;
-            max-width: 768px;
-            padding: 20px;
-            line-height: 1.6;
-        }
-
-        .user-message {
-            background-color: var(--user-msg-bg);
-            border-radius: 12px;
-            padding: 12px 16px;
-            margin-bottom: 20px;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
-        }
-
-        .bot-message {
-            color: var(--text-primary);
-            margin-bottom: 20px;
-            padding-top: 5px;
-        }
-
-        .input-area {
-            padding: 20px;
-            display: flex;
-            justify-content: center;
-            background-color: var(--bg-color);
-            border-top: 1px solid var(--border-color);
-        }
-
-        .input-box {
-            width: 100%;
-            max-width: 768px;
-            position: relative;
-        }
-
-        textarea {
-            width: 100%;
-            background-color: var(--input-bg);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            padding: 16px 50px 16px 16px;
-            color: var(--text-primary);
-            font-size: 1rem;
-            resize: none;
-            outline: none;
-            box-shadow: 0 0 10px rgba(0,0,0,0.1);
-        }
-        
-        textarea:focus { border-color: var(--border-color); }
-
-        .send-btn {
-            position: absolute;
-            right: 12px;
-            bottom: 12px;
-            background: var(--accent-color);
-            border: none;
-            border-radius: 4px;
-            width: 32px;
-            height: 32px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #343541;
-        }
-        .send-btn svg { width: 16px; height: 16px; fill: #343541; }
-        .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-        .typing-indicator span {
-            display: inline-block;
-            width: 6px;
-            height: 6px;
-            background-color: var(--text-secondary);
-            border-radius: 50%;
-            animation: bounce 1.4s infinite ease-in-out both;
-            margin: 0 2px;
-        }
-        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
-        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
-        
-        @keyframes bounce {
-            0%, 80%, 100% { transform: scale(0); }
-            40% { transform: scale(1); }
-        }
-
-        @media (max-width: 768px) {
-            .sidebar { display: none; }
-            .message-wrapper { padding: 10px; }
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trợ lý AI</title>
+<style>
+:root{color-scheme:light dark;--bg:#fbfcfd;--side:#eef1f5;--card:#fff;--text:#17202e;--muted:#5d6879;--line:#dbe0e8;--accent:#2b54d6;--code:#eef1f6}
+@media (prefers-color-scheme:dark){:root{--bg:#141922;--side:#0f131b;--card:#1d2431;--text:#e7ebf2;--muted:#98a3b6;--line:#2c3545;--accent:#5b7ff0;--code:#0d1118}}
+*{box-sizing:border-box}
+body{margin:0;display:flex;height:100vh;height:100dvh;background:var(--bg);color:var(--text);font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+aside{width:250px;padding:18px;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:14px}
+aside strong{font-size:1.05rem}
+aside small{margin-top:auto;color:var(--muted)}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:9px 14px}
+button:hover{border-color:var(--accent)}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{display:none;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+#chat{flex:1;overflow-y:auto;padding:28px 16px}
+.col{max-width:760px;margin:0 auto}
+#welcome{margin-top:14vh}
+#welcome h1{margin:0 0 6px;font-size:2rem;line-height:1.25}
+#welcome p{color:var(--muted);margin:0 0 22px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.msg{margin-bottom:22px;white-space:pre-wrap;overflow-wrap:anywhere}
+.user{margin-left:auto;width:fit-content;max-width:85%;padding:10px 16px;border-radius:18px 18px 4px 18px;background:var(--accent);color:#fff}
+.error{color:#d64545}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px;overflow-x:auto;white-space:pre;font-size:.9rem}
+.copy{display:block;font-size:.8rem;padding:2px 10px;color:var(--muted)}
+.wait{color:var(--muted)}
+footer{padding:12px 16px 16px}
+.box{display:flex;align-items:flex-end;gap:8px;padding:8px;background:var(--card);border:1px solid var(--line);border-radius:16px}
+.box:focus-within{border-color:var(--accent)}
+textarea{flex:1;border:0;background:none;color:inherit;font:inherit;resize:none;max-height:180px;padding:7px 8px}
+#send{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (max-width:760px){aside{display:none}header{display:flex}}
+</style>
 </head>
 <body>
-    <div class="sidebar">
-        <button class="new-chat-btn" onclick="location.reload()">+ New chat</button>
-        <div class="history-item">Current session</div>
-        <div class="history-item">Previous conversation...</div>
-    </div>
+<aside>
+  <strong>Trợ lý AI</strong>
+  <button class="new">Cuộc trò chuyện mới</button>
+  <small>AI có thể trả lời sai, hãy kiểm tra thông tin quan trọng.</small>
+</aside>
+<main>
+  <header><strong>Trợ lý AI</strong><button class="new">Chat mới</button></header>
+  <div id="chat"><div class="col" id="list"></div></div>
+  <footer><div class="col box">
+    <textarea id="input" rows="1" placeholder="Nhập câu hỏi (Shift+Enter để xuống dòng)" aria-label="Tin nhắn"></textarea>
+    <button id="send">Gửi</button>
+  </div></footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const chat = $('chat'), list = $('list'), input = $('input'), send = $('send');
+const welcome = `<div id="welcome"><h1>Hôm nay bạn cần giúp gì?</h1>
+<p>Đặt câu hỏi hoặc chọn một gợi ý bên dưới.</p><div class="chips">
+<button>Giải thích API là gì</button><button>Viết email xin nghỉ phép</button><button>Sửa lỗi code Python</button></div></div>`;
+let history = [], busy = false, session = 0;
 
-    <div class="main-content">
-        <header>Pro AI Model v1.0</header>
-        
-        <div id="chat-container">
-            <div class="message-wrapper bot-message">
-                Xin chào! Tôi là trợ lý AI thông minh. Bạn cần tôi giúp gì hôm nay?
-            </div>
-        </div>
+function reset() {
+  session++; history = []; busy = false; send.disabled = false;
+  list.innerHTML = welcome; input.value = ''; input.style.height = 'auto';
+}
 
-        <div class="input-area">
-            <div class="input-box">
-                <textarea id="user-input" rows="1" placeholder="Hỏi bất cứ điều gì..." onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(); }"></textarea>
-                <button class="send-btn" id="send-btn" onclick="sendMessage()">
-                    <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-                </button>
-            </div>
-        </div>
-    </div>
+// Chỉ dùng textContent nên nội dung không thể chạy mã HTML/JS trong trang
+function render(el, text) {
+  el.textContent = '';
+  text.split('```').forEach((part, i) => {
+    if (i % 2 === 0) { el.append(part); return; }
+    const code = part.replace(/^[\w+-]*\n/, '');
+    const pre = document.createElement('pre'), btn = document.createElement('button');
+    pre.textContent = code;
+    btn.className = 'copy';
+    btn.textContent = 'Sao chép';
+    btn.onclick = () => navigator.clipboard.writeText(code).then(() => btn.textContent = 'Đã sao chép');
+    el.append(btn, pre);
+  });
+}
 
-    <script>
-        const chatContainer = document.getElementById('chat-container');
-        const userInput = document.getElementById('user-input');
-        const sendBtn = document.getElementById('send-btn');
+function add(cls, text) {
+  const w = $('welcome'); if (w) w.remove();
+  const el = document.createElement('div');
+  el.className = 'msg ' + cls;
+  render(el, text);
+  list.append(el);
+  chat.scrollTop = chat.scrollHeight;
+  return el;
+}
 
-        userInput.addEventListener('input', function() {
-            this.style.height = 'auto';
-            this.style.height = (this.scrollHeight) + 'px';
-            if(this.value === '') this.style.height = 'auto';
-        });
+async function submit() {
+  const text = input.value.trim();
+  if (!text || busy) return;
+  const mine = session;
+  busy = true; send.disabled = true;
+  input.value = ''; input.style.height = 'auto';
+  add('user', text);
+  const reply = add('bot wait', 'Đang trả lời…');
+  const messages = [...history, {role: 'user', content: text}];
+  try {
+    const res = await fetch('/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({messages})
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.status);
+    if (mine !== session) return;
+    history = [...messages, {role: 'assistant', content: data.response}];
+    render(reply, data.response);
+    reply.className = 'msg bot';
+  } catch (err) {
+    if (mine !== session) return;
+    reply.className = 'msg error';
+    reply.textContent = 'Không gửi được: ' + err.message;
+    input.value = text;
+  }
+  busy = false; send.disabled = false; input.focus();
+}
 
-        async function sendMessage() {
-            const text = userInput.value.trim();
-            if (!text) return;
-
-            userInput.disabled = true;
-            sendBtn.disabled = true;
-            userInput.value = '';
-            userInput.style.height = 'auto';
-
-            appendMessage(text, 'user');
-
-            const loadingId = showLoading();
-
-            try {
-                const response = await fetch('/chat', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: text })
-                });
-                
-                const data = await response.json();
-                removeLoading(loadingId);
-                appendMessage(data.response || "Không có phản hồi.", 'bot');
-            } catch (err) {
-                removeLoading(loadingId);
-                appendMessage("Lỗi kết nối server.", 'bot');
-            } finally {
-                userInput.disabled = false;
-                sendBtn.disabled = false;
-                userInput.focus();
-            }
-        }
-
-        function appendMessage(text, sender) {
-            const div = document.createElement('div');
-            div.className = `message-wrapper ${sender === 'user' ? 'user-message' : 'bot-message'}`;
-            
-            if (sender === 'user') {
-                div.textContent = text;
-            } else {
-                div.innerHTML = text.replace(/\n/g, '<br>'); 
-            }
-            
-            chatContainer.appendChild(div);
-            scrollToBottom();
-        }
-
-        function showLoading() {
-            const id = 'loading-' + Date.now();
-            const div = document.createElement('div');
-            div.id = id;
-            div.className = 'message-wrapper bot-message typing-indicator';
-            div.innerHTML = '<span></span><span></span><span></span>';
-            chatContainer.appendChild(div);
-            scrollToBottom();
-            return id;
-        }
-
-        function removeLoading(id) {
-            const el = document.getElementById(id);
-            if (el) el.remove();
-        }
-
-        function scrollToBottom() {
-            chatContainer.scrollTop = chatContainer.scrollHeight;
-        }
-    </script>
+send.onclick = submit;
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+});
+input.addEventListener('input', () => {
+  input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px';
+});
+list.addEventListener('click', e => {
+  if (e.target.closest('.chips') && e.target.tagName === 'BUTTON') { input.value = e.target.textContent; submit(); }
+});
+document.querySelectorAll('.new').forEach(b => b.onclick = reset);
+reset();
+</script>
 </body>
 </html>
 """
 
+
 @app.route("/")
 def home():
-    return render_template_string(HTML_TEMPLATE)
+    return Response(HTML_PAGE, mimetype="text/html")
+
 
 @app.route("/chat", methods=["POST"])
 def chat():
+    data = request.get_json(silent=True) or {}
+    messages = data.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return jsonify({"error": "Thiếu trường 'messages'"}), 400
+    # Chỉ nhận vai trò user/assistant từ trình duyệt
+    clean = [
+        {"role": m["role"], "content": str(m.get("content", ""))}
+        for m in messages[-MAX_HISTORY:]
+        if isinstance(m, dict) and m.get("role") in ("user", "assistant")
+    ]
+    if not clean:
+        return jsonify({"error": "Tin nhắn không hợp lệ"}), 400
     try:
-        data = request.get_json()
-        if not data or "message" not in data:
-            return jsonify({"error": "Thiếu trường 'message'"}), 400
-        
-        user_message = data["message"]
-        
-        # Gọi API Groq
-        chat_completion = client.chat.completions.create(
-            messages=[{"role": "user", "content": user_message}],
-            model="mixtral-8x7b-32768",
-        )
-        
-        return jsonify({"response": chat_completion.choices[0].message.content})
-    
+        completion = client.chat.completions.create(model=MODEL, messages=clean)
+        return jsonify({"response": completion.choices[0].message.content or ""})
     except Exception as e:
+        app.logger.exception("Lỗi gọi Groq")
         return jsonify({"error": str(e)}), 500
 
+
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1")
