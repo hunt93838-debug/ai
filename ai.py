@@ -1,12 +1,16 @@
 import os
-from together import Together
+from groq import Groq
 
-client = Together(api_key=os.environ['TOGETHER_API_KEY'])
+client = Groq(api_key=os.environ['GROQ_API_KEY'])
 
-# Chọn một model known for being less censored, ví dụ:
-response = client.chat.completions.create(
-    model="mistralai/Mixtral-8x7B-Instruct-v0.1", # Hoặc model Hermes/Llama uncensored version
-    messages=[{"role": "user", "content": "Your prompt here"}]
+chat_completion = client.chat.completions.create(
+    messages=[
+        {
+            "role": "user", 
+            "content": "Hãy kể một câu chuyện hài hước hơi 'nồng' một chút."
+        }
+    ],
+    model="mixtral-8x7b-32768", # Model miễn phí phổ biến nhất trên Groq
 )
 
-print(response.choices[0].message.content)
+print(chat_completion.choices[0].message.content)
