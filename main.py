@@ -9,7 +9,7 @@ if not groq_api_key:
     raise EnvironmentError("Biến môi trường 'GROQ_API_KEY' chưa được thiết lập.")
 
 client = Groq(api_key=groq_api_key)
-MODEL = os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant")
+MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 MAX_HISTORY = 20
 system_message = {
     "role": "system", 
