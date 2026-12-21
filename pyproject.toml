@@ -1,16 +1,14 @@
-[tool.poetry]
+[project]
 name = "uncensored-ai"
 version = "0.1.0"
-description = ""
-authors = ["Your Name <your.email@example.com>"]
-package-mode = false  # <-- Thêm dòng này vào đây
-
-[tool.poetry.dependencies]
-python = "^3.10"
-groq = "*"
-flask = "*"
-gunicorn = "*"
-uvicorn = "*" 
+description = "AI Web App powered by Groq & Flask"
+requires-python = ">=3.10"
+dependencies = [
+    "flask",
+    "gunicorn",
+    "groq",
+    "uvicorn"
+]
 
 [build-system]
 requires = ["poetry-core"]
