@@ -10,6 +10,7 @@ python = "^3.10"
 groq = "*"
 flask = "*"
 gunicorn = "*"
+uvicorn = "*" 
 
 [build-system]
 requires = ["poetry-core"]
